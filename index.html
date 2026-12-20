@@ -59,13 +59,29 @@ var S={teams:[],matches:[],nid:1},DB=null,LAST={},LOADED=false,CAN=false,AS=null
 function load(){try{var j=localStorage.getItem(KEY);if(j)return JSON.parse(j)}catch(e){}return demo()}
 function nid(){return Date.now()*1000+Math.floor(Math.random()*1000)}
 function fail(e){toast('Save failed: '+(e&&e.message||e))}
-function save(){if(!DB||!LOADED)return;sync('teams',S.teams);sync('matches',S.matches);var j=JSON.stringify({title:S.title||'',banner:S.banner||'',force:!!S.force});if(LAST.set!==j){LAST.set=j;DB.doc('settings/main').set(JSON.parse(j)).catch(fail)}}
+function save(){
+  if(!LOADED)return;
+  if(!DB){
+    try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Local save failed: '+(e&&e.message||e))}
+    return;
+  }
+  sync('teams',S.teams);sync('matches',S.matches);
+  var j=JSON.stringify({title:S.title||'',banner:S.banner||'',force:!!S.force});
+  if(LAST.set!==j){LAST.set=j;DB.doc('settings/main').set(JSON.parse(j)).catch(fail)}
+}
 function sync(c,a){var s={};a.forEach(function(x){var k=c+'/'+x.id,j=JSON.stringify(x);s[k]=1;if(LAST[k]!==j){LAST[k]=j;DB.doc(k).set(JSON.parse(j)).catch(fail)}});Object.keys(LAST).forEach(function(k){if(k.indexOf(c+'/')==0&&!s[k]){delete LAST[k];DB.doc(k).delete().catch(fail)}})}
 function pre(p){Object.keys(LAST).forEach(function(k){if(k.indexOf(p)==0)delete LAST[k]})}
 async function load0(){
 for(var q=0;q<20&&!window.claude;q++)await new Promise(function(r){setTimeout(r,150)});
 try{DB=await claude.use('db')}catch(e){}
-if(!DB){NODB=true;ADM=false;go();return}
+if(!DB){
+    NODB=false;
+    S=load();
+    LOADED=true;
+    ADM=true;
+    go();
+    return;
+  }
 try{var u=await claude.use('user');CAN=!!(u&&await u.canEdit())}catch(e){}
 try{AS=await claude.use('assets')}catch(e){}
 ADM=CAN;var f={};function fst(k){f[k]=1;if(f.t&&f.m&&f.s){LOADED=true;go()}}
@@ -193,7 +209,7 @@ function vTeams(R){var I=R.I,H='';
   if(ADM)H+='<div class="card"><label class="mu">Tournament banner <input type="file" accept="image/*" onchange="upImg(this.files[0],function(d){S.banner=d;save();go()},1200)"></label>'+(OLD&&!S.teams.length?' <button class="sm" onclick="imp()">Import teams saved in this browser</button>':'')+'</div><div class="card"><label><input type="checkbox" '+(S.force?'checked':'')+' onchange="S.force=this.checked;save();go()"> Full control: ignore rule checks (allow any match, even for eliminated teams)</label></div><div class="row"><button class="sm" onclick="clearAll()">Clear all matches</button></div>';
   return H}
 
-function go(){if(NODB||!LOADED){document.getElementById('view').innerHTML='<div class="card mu">'+(NODB?'Live data is unavailable here. Open this page while signed in to claude.ai.':'Loading…')+'</div>';return}var R=compute(S);applyOv(R);document.getElementById('bn').innerHTML=S.banner?'<img src="/_blob/'+S.banner+'" alt="" style="width:100%;max-height:170px;object-fit:cover;border-radius:12px;margin-bottom:10px">':'';document.getElementById('ttl').innerHTML=ADM?'🏆 <input value="'+esc(S.title||'Two-Loss Tournament')+'" onchange="S.title=this.value;save()" style="font-size:18px;font-weight:700;width:min(70vw,320px)">':'🏆 '+esc(S.title||'Two-Loss Tournament');var ab=document.getElementById('admb');ab.textContent=ADM?'✏️ Admin Edit: ON':'🔒 Admin Edit: OFF';ab.className=ADM?'pri':'';ab.style.display=CAN?'':'none';
+function go(){if(!LOADED){document.getElementById('view').innerHTML='<div class="card mu">Loading…</div>';return}var R=compute(S);applyOv(R);document.getElementById('bn').innerHTML=S.banner?'<img src="/_blob/'+S.banner+'" alt="" style="width:100%;max-height:170px;object-fit:cover;border-radius:12px;margin-bottom:10px">':'';document.getElementById('ttl').innerHTML=ADM?'🏆 <input value="'+esc(S.title||'Two-Loss Tournament')+'" onchange="S.title=this.value;save()" style="font-size:18px;font-weight:700;width:min(70vw,320px)">':'🏆 '+esc(S.title||'Two-Loss Tournament');var ab=document.getElementById('admb');ab.textContent=ADM?'✏️ Admin Edit: ON':'🔒 Admin Edit: OFF';ab.className=ADM?'pri':'';ab.style.display=CAN?'':'none';
   var tabs=[['progress','Progression'],['dash','Dashboard'],['matches','Matches'],['teams','Teams']];
   document.getElementById('tabs').innerHTML=tabs.map(function(t){return'<button class="'+(TAB==t[0]?'on':'')+'" onclick="TAB=\''+t[0]+'\';go()">'+t[1]+'</button>'}).join('');
   var v={progress:vProgress,dash:vDash,matches:vMatches,teams:vTeams}[TAB](R);
